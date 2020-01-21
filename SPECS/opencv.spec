@@ -28,7 +28,7 @@
 #VTK support disabled. Incompatible combination: OpenCV + Qt5 and VTK ver.7.1.1 + Qt4
 %bcond_with     vtk
 # gdcm, coin-or-Clp and libmfx packages aren't available on RHEL
-%if 0%{rhel}
+%if 0%{?rhel}
 %bcond_with     gdcm
 %bcond_with     clp
 %bcond_with     libmfx
@@ -53,8 +53,8 @@
 %global optflags %(echo %{optflags} -Wl,--as-needed )
 
 Name:           opencv
-Version:        3.4.1
-Release:        9%{?dist}
+Version:        3.4.6
+Release:        5%{?dist}
 Summary:        Collection of algorithms for computer vision
 # This is normal three clause BSD.
 License:        BSD
@@ -68,8 +68,7 @@ Source0:        %{name}-clean-%{version}.tar.gz
 Source1:        %{name}_contrib-clean-%{version}.tar.gz
 # fix/simplify cmake config install location (upstreamable)
 # https://bugzilla.redhat.com/1031312
-Patch1:         opencv-3.4.1-cmake_paths.patch
-Patch2:         opencv-3.4.1-cmake_va_intel_fix.patch
+Patch1:         opencv-3.4.6-install_3rdparty_licenses.patch
 BuildRequires:  libtool
 BuildRequires:  cmake >= 2.6.3
 BuildRequires:  chrpath
@@ -143,8 +142,9 @@ BuildRequires:  lapack-devel
 %{?with_clp:BuildRequires:  coin-or-Clp-devel}
 %{?with_va:BuildRequires:   libva-devel}
 
-Requires:       opencv-core%{_isa} = %{version}-%{release}
-BuildRequires:       gcc, gcc-c++
+Requires:       %{name}-core%{?_isa} = %{version}-%{release}
+Requires:       %{name}-contrib%{?_isa} = %{version}-%{release}
+BuildRequires:  gcc, gcc-c++
 
 %description
 OpenCV means Intel® Open Source Computer Vision Library. It is a collection of
@@ -161,8 +161,9 @@ This package contains the OpenCV C/C++ core libraries.
 
 %package        devel
 Summary:        Development files for using the OpenCV library
-Requires:       %{name}%{_isa} = %{version}-%{release}
-Requires:       %{name}-contrib%{_isa} = %{version}-%{release}
+Requires:       cmake-filesystem
+Requires:       %{name}-core%{?_isa} = %{version}-%{release}
+Requires:       %{name}-contrib%{?_isa} = %{version}-%{release}
 
 %description    devel
 This package contains the OpenCV C/C++ library and header files, as well as
@@ -173,7 +174,7 @@ package.
 
 %package        doc
 Summary:        docs files
-Requires:       opencv-devel = %{version}-%{release}
+Requires:       %{name}-devel = %{version}-%{release}
 BuildArch:      noarch
 Provides:       %{name}-devel-docs = %{version}-%{release}
 Obsoletes:      %{name}-devel-docs < %{version}-%{release}
@@ -182,9 +183,10 @@ Obsoletes:      %{name}-devel-docs < %{version}-%{release}
 This package contains the OpenCV documentation, samples and examples programs.
 
 
-%package        -n python3-opencv
+%package        -n python3-%{name}
 Summary:        Python3 bindings for apps which use OpenCV
-Requires:       opencv%{_isa} = %{version}-%{release}
+Requires:       %{name}-core%{?_isa} = %{version}-%{release}
+Requires:       %{name}-contrib%{?_isa} = %{version}-%{release}
 Requires:       python3-numpy
 %{?python_provide:%python_provide python3-%{srcname}}
 # Remove before F30
@@ -192,12 +194,13 @@ Provides:       %{name}-python3 = %{version}-%{release}
 Provides:       %{name}-python3%{?_isa} = %{version}-%{release}
 Obsoletes:      %{name}-python3 < %{version}-%{release}
 
-%description    -n python3-opencv
+%description    -n python3-%{name}
 This package contains Python3 bindings for the OpenCV library.
 
 
 %package        contrib
 Summary:        OpenCV contributed functionality
+Requires:       %{name}-core%{?_isa} = %{version}-%{release}
 
 %description    contrib
 This package is intended for development of so-called "extra" modules, contributed
@@ -213,12 +216,11 @@ rm -r 3rdparty/
 # missing dependecies for dnn module in Fedora (protobuf-cpp)
 rm -r modules/dnn/
 
-%patch1 -p1 -b .cmake_paths
-%patch2 -p1 -b .va_intel
+%patch1 -p1 -b .install_3rdparty_licenses
 
 pushd %{name}_contrib-%{version}
 # missing dependecies for dnn_modern module in Fedora (tiny-dnn)
-rm -r modules/dnn_modern/
+#rm -r modules/dnn_modern/
 popd
 
 # fix dos end of lines
@@ -240,7 +242,7 @@ pushd build
  -DWITH_ITT=OFF \
  -DWITH_QT=ON \
  -DWITH_OPENGL=ON \
- -DWITH_GDAL=ON \
+ -DWITH_GDAL=OFF \
  -DWITH_UNICAP=ON \
  -DCMAKE_SKIP_RPATH=ON \
  -DWITH_CAROTENE=OFF \
@@ -265,14 +267,17 @@ pushd build
  -DBUILD_PROTOBUF=OFF \
  -DBUILD_opencv_python3=ON \
  -DBUILD_opencv_python2=OFF \
+ -DOPENCV_SKIP_PYTHON_LOADER=ON \
  -DOPENCV_EXTRA_MODULES_PATH=../opencv_contrib-%{version}/modules \
  -DWITH_LIBV4L=ON \
  -DWITH_OPENMP=ON \
- -DENABLE_PKG_CONFIG=OFF \
+ -DOPENCV_GENERATE_SETUPVARS=OFF \
+ -DOPENCV_CONFIG_INSTALL_PATH=%{_lib}/cmake/OpenCV \
  %{?with_gdcm: -DWITH_GDCM=ON } \
  %{?with_libmfx: -DWITH_MFX=ON } \
  %{?with_clp: -DWITH_CLP=ON } \
  %{?with_va: -DWITH_VA=ON } \
+ -DWITH_QUIRC=OFF \
  ..
 
 %make_build VERBOSE=1
@@ -284,6 +289,7 @@ popd
 export RHEL_ALLOW_PYTHON2_FOR_BUILD=1
 %make_install -C build
 find %{buildroot} -name '*.la' -delete
+rm -rf %{buildroot}%{_datadir}/OpenCV/licenses/
 
 %check
 # Check fails since we don't support most video
@@ -314,11 +320,11 @@ popd
 %{_datadir}/OpenCV/valgrind*
 
 %files core
+%{_datadir}/licenses/opencv3/
+%{_libdir}/libopencv_calib3d.so.%{abiver}*
 %{_libdir}/libopencv_core.so.%{abiver}*
-%{_libdir}/libopencv_cvv.so.%{abiver}*
 %{_libdir}/libopencv_features2d.so.%{abiver}*
 %{_libdir}/libopencv_flann.so.%{abiver}*
-%{_libdir}/libopencv_hfs.so.%{abiver}*
 %{_libdir}/libopencv_highgui.so.%{abiver}*
 %{_libdir}/libopencv_imgcodecs.so.%{abiver}*
 %{_libdir}/libopencv_imgproc.so.%{abiver}*
@@ -337,7 +343,7 @@ popd
 %{_includedir}/opencv2
 %{_libdir}/lib*.so
 %{_libdir}/pkgconfig/opencv.pc
-%{_libdir}/OpenCV/*.cmake
+%{_libdir}/cmake/OpenCV/*.cmake
 
 %files doc
 %{_datadir}/OpenCV/samples
@@ -350,16 +356,16 @@ popd
 %{_libdir}/libopencv_aruco.so.%{abiver}*
 %{_libdir}/libopencv_bgsegm.so.%{abiver}*
 %{_libdir}/libopencv_bioinspired.so.%{abiver}*
-%{_libdir}/libopencv_calib3d.so.%{abiver}*
 %{_libdir}/libopencv_ccalib.so.%{abiver}*
-#Module opencv_datasets disabled because opencv_text dependency can't be resolved!
-%{_libdir}/libopencv_datasets.so.%%{abiver}*
+%{_libdir}/libopencv_cvv.so.%{abiver}*
+%{_libdir}/libopencv_datasets.so.%{abiver}*
 # Disabled because of missing dependency package in fedora (protobuf-cpp)
 #{_libdir}/libopencv_dnn.so.%%{abiver}*
 %{_libdir}/libopencv_dpm.so.%{abiver}*
 %{_libdir}/libopencv_face.so.%{abiver}*
 %{_libdir}/libopencv_freetype.so.%{abiver}*
 %{_libdir}/libopencv_fuzzy.so.%{abiver}*
+%{_libdir}/libopencv_hfs.so.%{abiver}*
 %{_libdir}/libopencv_img_hash.so.%{abiver}*
 %{_libdir}/libopencv_line_descriptor.so.%{abiver}*
 %{_libdir}/libopencv_optflow.so.%{abiver}*
@@ -379,6 +385,29 @@ popd
 %{_libdir}/libopencv_xphoto.so.%{abiver}*
 
 %changelog
+* Thu Nov 28 2019 Jiri Kucera <jkucera@redhat.com> - 3.4.6-5
+- Move libopencv_{calib3d,cvv,hfs}.so.* to their proper packages
+- Fix issues found by rpmdiff
+  Related: #1694647
+
+* Tue Nov 26 2019 Jiri Kucera <jkucera@redhat.com> - 3.4.6-4
+- Do not generate setupvars script (introduces multilib regression)
+  Related: #1694647
+
+* Mon Nov 25 2019 Jiri Kucera <jkucera@redhat.com> - 3.4.6-3
+- Rebuild to kick on gating
+  Related: #1694647
+
+* Sun Nov 24 2019 Jiri Kucera <jkucera@redhat.com> - 3.4.6-2
+- fix cmakes location
+- remove -DENABLE_PKG_CONFIG=OFF (it was neither defined nor used)
+- remove confusing comment
+- WITH_GDAL=OFF (gdal dependency has been already removed)
+  Related: #1694647
+
+* Fri Aug 30 2019 Jiri Kucera <jkucera@redhat.com> - 3.4.6-1
+- rebase to 3.4.6 (#1694647)
+
 * Tue Jul 24 2018 Josef Ridky <jridky@redhat.com> - 3.4.1-9
 - remove hdf5 and gtkglext requirements
 
