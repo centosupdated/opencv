@@ -54,7 +54,7 @@
 
 Name:           opencv
 Version:        3.4.6
-Release:        7%{?dist}
+Release:        8%{?dist}
 Summary:        Collection of algorithms for computer vision
 # This is normal three clause BSD.
 License:        BSD
@@ -69,6 +69,8 @@ Source1:        %{name}_contrib-clean-%{version}.tar.gz
 # fix/simplify cmake config install location (upstreamable)
 # https://bugzilla.redhat.com/1031312
 Patch1:         opencv-3.4.6-install_3rdparty_licenses.patch
+# https://bugzilla.redhat.com/show_bug.cgi?id=2104776
+Patch2:         opencv-3.4.6-cvSaveImage.patch
 BuildRequires:  libtool
 BuildRequires:  cmake >= 2.6.3
 BuildRequires:  chrpath
@@ -214,6 +216,7 @@ to provide decent performance and stability.
 rm -r 3rdparty/
 
 %patch1 -p1 -b .install_3rdparty_licenses
+%patch2 -p1 -b .cvSaveImage
 
 %build
 export RHEL_ALLOW_PYTHON2_FOR_BUILD=1
@@ -373,6 +376,10 @@ popd
 %{_libdir}/libopencv_xphoto.so.%{abiver}*
 
 %changelog
+* Wed Aug 03 2022 Jiri Kucera <jkucera@redhat.com> - 3.4.6-8
+- Fix cvSaveImage
+  Resolves: #2104776
+
 * Fri Jan 07 2022 Jiri Kucera <jkucera@redhat.com> - 3.4.6-7
 - Add DNN support
   Resolves: #2007780
